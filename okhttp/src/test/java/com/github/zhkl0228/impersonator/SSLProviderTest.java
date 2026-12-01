@@ -12,8 +12,11 @@ import okhttp3.Request;
 import okhttp3.Response;
 import okhttp3.ResponseBody;
 import okhttp3.SocketFactory;
-import org.apache.commons.codec.digest.DigestUtils;
+import org.bouncycastle.util.encoders.Hex;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.concurrent.TimeUnit;
 
 abstract class SSLProviderTest extends TestCase {
@@ -67,7 +70,7 @@ abstract class SSLProviderTest extends TestCase {
     protected final void doTestBrowserLeaksEch(String ja3n_text, String userAgent,
                                                String akamai_text) throws Exception {
         JSONObject obj = doTestURL("https://tls.browserleaks.com/json", true);
-        String ja3n_hash = DigestUtils.md5Hex(ja3n_text);
+        String ja3n_hash = md5Hex(ja3n_text);
         assertEquals(String.format("\nExpected :%s\nActual   :%s", ja3n_text, obj.getString("ja3n_text")),
                 ja3n_hash, obj.getString("ja3n_hash"));
         if (userAgent != null) {
@@ -76,7 +79,7 @@ abstract class SSLProviderTest extends TestCase {
         }
         // The HTTP/2 fingerprint is settled after the handshake, so encrypting the server name must
         // leave it untouched.
-        String akamai_hash = akamai_text == null ? null : DigestUtils.md5Hex(akamai_text);
+        String akamai_hash = akamai_text == null ? null : md5Hex(akamai_text);
         if (akamai_hash != null) {
             assertEquals(String.format("\nExpected :%s\nActual   :%s", akamai_text, obj.getString("akamai_text")),
                     akamai_hash, obj.getString("akamai_hash"));
@@ -87,18 +90,18 @@ abstract class SSLProviderTest extends TestCase {
                                       String userAgent,
                                       String akamai_text) throws Exception {
         JSONObject obj = doTestURL("https://tls.browserleaks.com/json", false);
-        String ja3_hash = ja3_text == null ? null : DigestUtils.md5Hex(ja3_text);
+        String ja3_hash = ja3_text == null ? null : md5Hex(ja3_text);
         if (ja3_hash != null) {
             assertEquals(String.format("\nExpected :%s\nActual   :%s", ja3_text, obj.getString("ja3_text")),
                     ja3_hash, obj.getString("ja3_hash"));
         }
-        String ja3n_hash = ja3n_text == null ? null : DigestUtils.md5Hex(ja3n_text);
+        String ja3n_hash = ja3n_text == null ? null : md5Hex(ja3n_text);
         assertEquals(String.format("\nExpected :%s\nActual   :%s", ja3n_text, obj.getString("ja3n_text")),
                 ja3n_hash, obj.getString("ja3n_hash"));
         if (userAgent != null) {
             assertEquals(String.format("\nExpected :%s\nActual   :%s", userAgent, obj.getString("user_agent")), userAgent, obj.getString("user_agent"));
         }
-        String akamai_hash = akamai_text == null ? null : DigestUtils.md5Hex(akamai_text);
+        String akamai_hash = akamai_text == null ? null : md5Hex(akamai_text);
         if (akamai_hash != null) {
             assertEquals(String.format("\nExpected :%s\nActual   :%s", akamai_text, obj.getString("akamai_text")),
                     akamai_hash, obj.getString("akamai_hash"));
@@ -186,12 +189,12 @@ abstract class SSLProviderTest extends TestCase {
             assertEquals(String.format("\nExpected :%s\nActual   :%s", orderedHeaders, actual),
                     orderedHeaders, actual);
         }
-        String http2_digest = http2_fingerprint == null ? null : DigestUtils.md5Hex(http2_fingerprint);
+        String http2_digest = http2_fingerprint == null ? null : md5Hex(http2_fingerprint);
         if (http2_digest != null) {
             assertEquals(String.format("\nExpected :%s\nActual   :%s", http2_fingerprint, obj.getString("http2_fingerprint")),
                     http2_digest, obj.getString("http2_digest"));
         }
-        String headers_fp_digest = headers_fp == null ? null : DigestUtils.md5Hex(headers_fp);
+        String headers_fp_digest = headers_fp == null ? null : md5Hex(headers_fp);
         if (headers_fp_digest != null) {
             assertEquals(String.format("\n%s\n%s", headers_fp, obj.getString("headers_fp")),
                     headers_fp_digest, obj.getString("headers_fp_digest"));
@@ -216,9 +219,9 @@ abstract class SSLProviderTest extends TestCase {
                                          String akamai_fingerprint,
                                          String ja3) throws Exception {
         doTestPeetPrint(ja4,
-                peetprint == null ? null : DigestUtils.md5Hex(peetprint), peetprint,
-                akamai_fingerprint == null ? null : DigestUtils.md5Hex(akamai_fingerprint), akamai_fingerprint,
-                ja3 == null ? null : DigestUtils.md5Hex(ja3), ja3);
+                peetprint == null ? null : md5Hex(peetprint), peetprint,
+                akamai_fingerprint == null ? null : md5Hex(akamai_fingerprint), akamai_fingerprint,
+                ja3 == null ? null : md5Hex(ja3), ja3);
     }
 
     private void doTestPeetPrint(String ja4, String peetprint_hash, String peetprint,
@@ -243,6 +246,14 @@ abstract class SSLProviderTest extends TestCase {
         if(akamai_fingerprint_hash != null) {
             assertEquals(String.format("\nExpected :%s\nActual   :%s", akamai_fingerprint, http2.getString("akamai_fingerprint")),
                     akamai_fingerprint_hash, http2.getString("akamai_fingerprint_hash"));
+        }
+    }
+
+    private static String md5Hex(String s) {
+        try {
+            return Hex.toHexString(MessageDigest.getInstance("MD5").digest(s.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e); // MD5 is always available
         }
     }
 }

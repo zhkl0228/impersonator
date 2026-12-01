@@ -17,4 +17,4 @@
 
 package okhttp3.internal
 
-internal const val CONST_VERSION = "5.5.0"
+internal const val CONST_VERSION = "5.5.1"

@@ -156,12 +156,6 @@
             <version>${kotlin.version}</version>
             <scope>test</scope>
         </dependency>
-        <dependency>
-            <groupId>commons-codec</groupId>
-            <artifactId>commons-codec</artifactId>
-            <version>1.22.1</version>
-            <scope>test</scope>
-        </dependency>
     </dependencies>
 
 </project>
