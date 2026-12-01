@@ -8,15 +8,17 @@ It is under BouncyCastle's own MIT-style licence.
 |---|---|
 | Upstream | https://github.com/bcgit/bc-java |
 | Subproject | `tls`, which is what the `org.bouncycastle:bctls-jdk18on` artifact is built from |
-| Baseline tag | `r1rv86`, commit `eacda831fbe15b272933e40841d8b0827b556fae` |
-| Previous baseline | `r1rv85v2`, commit `854bd5c4286e1530132418906bf6175da7d9d83c` |
+| Baseline tag | `r1rv87`, commit `dd1e61c26066d0793d3f348bf6b4d9b73b701e77` |
+| Previous baseline | `r1rv86`, commit `eacda831fbe15b272933e40841d8b0827b556fae` |
 | Package names | unchanged (`org.bouncycastle.tls.*`, `org.bouncycastle.jsse.*`) |
-| Runtime dependency | `bcutil-jdk18on` of the same release, `1.86` |
+| Runtime dependency | `bcutil-jdk18on` of the same release, `1.87` |
 
 The `bcutil` version is not independent of the baseline. Upstream builds `tls` against the `prov`
-and `util` of the same commit, and the TLS code uses what those added in the same release - r1rv86
-calls `BigIntegers.createBlindedExponent` and reads `Properties.OCSP_MAX_RESPONSE_SIZE`, neither of
-which is in 1.85. Moving the baseline means moving `bcutil` with it.
+and `util` of the same commit, so the baseline and `bcutil` move together: `1.86` -> `1.87`. Unlike
+r1rv86, which would not compile against 1.85 (it calls `BigIntegers.createBlindedExponent` and reads
+`Properties.OCSP_MAX_RESPONSE_SIZE`), r1rv87 happens to compile against 1.86 too - it calls no
+`prov`/`util` API that 1.86 lacks. The bump is kept regardless: the TLS code is built and tested
+against the `prov`/`util` of its own release, and running it against an older provider is untested.
 
 ## Why a copy and not a dependency
 
@@ -133,33 +135,47 @@ lost again.
 | `tls/CertificateCompressionUtils.java` | the RFC 8879 decompressors (zlib, brotli, zstd). Public because `impersonator-agent15` uses the same three on the QUIC path |
 | `tls/TlsKeyShare.java` | one key share's key exchange without a `TlsProtocol`, for the QUIC path, whose ClientHello agent15 builds. It exposes `TlsUtils.createKeyShare` rather than reimplementing the hybrid groups |
 
-## What changed from r1rv85v2 to r1rv86
+## What changed from r1rv86 to r1rv87
 
-Taken in full, merged with the deviations above. What a profile's connection notices:
+Taken in full, merged with the deviations above. The headline is upstream's DTLS 1.3 (RFC 9147)
+implementation; most of it is new files this fork takes verbatim and does not exercise - the TCP
+client path is what the profiles drive, and the QUIC path is agent15's. What a profile's connection
+can notice:
 
-- **TLS 1.3 OCSP staples are read.** RFC 8446 carries them in a `status_request` extension of each
-  CertificateEntry, and r1rv85v2 ignored those. The TCP browser profiles offer `status_request`, so
-  now each entry is parsed, and a staple that is not an RFC 6066 `ocsp` CertificateStatus is a
-  `decode_error` - as it already was for TLS 1.2's CertificateStatus message. The responses reach
-  the trust manager through `getStatusResponses()`, which is what `ExportSSLSession_9` forwards.
-- **The default named groups** gained `SecP256r1MLKEM768` and `SecP384r1MLKEM1024`. A profile names
-  its own groups, so this reaches only an `SSLContext` with no profile.
-- **Which signature schemes BCJSSE offers by default** no longer depends on the named groups in TLS
-  1.3, except for `sm2sig_sm3`. Again a profile sets its own.
-- **The blocking stream API enforces `getHandshakeTimeoutMillis()`** at record boundaries.
-- **SSLKEYLOGFILE seam**: `TlsUtils` now calls `KeyLog` wherever a secret RFC 9850 names comes into
-  effect. In this build every `KeyLog` method is a no-op, by design: upstream ships the logging
-  version as a separate `bctls-klog` artifact that replaces the class, so no property can turn it
-  on in a normal deployment.
-- New files: `jsse/provider/FileUtils`, `OcspStaple`, `OcspStapleCache`, `OcspStapleFetcher`,
-  `OcspStapleHttpFetcher`, `ProviderInfoSuffix`, and `tls/KeyLog`. The OCSP fetcher is server side.
+- **A HelloRetryRequest carrying only a cookie is now accepted.** RFC 9846 4.2.4: a HRR need not
+  change the key_share, and one that only sends a cookie is a stateless server's cookie exchange
+  (4.3.2). r1rv86 rejected any HRR with no key_share as a `missing_extension`; r1rv87 rejects only a
+  HRR that would change nothing at all - no key_share and no cookie - with `illegal_parameter`. The
+  fork's detailed "invalid key_share selected" diagnostic is kept, now inside the `else` branch.
+- **CertificateEntry extensions are checked against what was offered.** `receive13ServerCertificate`
+  now takes the ClientHello extensions and calls `check13CertificateEntryExtensions`: an extension in
+  a TLS 1.3 CertificateEntry the client did not request is an `unsupported_extension` alert (RFC 8446
+  4.2). The fork's certificate-compression path (`receive13CompressedCertificate`) passes the same
+  extensions, so a compressed certificate is checked the same way.
+- **Must-Staple now spans TLS 1.3.** `checkTlsFeatures` was rewritten around `TlsServerCertificate`
+  and a `TlsClientContext`, and looks for the RFC 7633 feature in the ServerHello/EncryptedExtensions,
+  in the CertificateEntry extensions, and - for `status_request` - in an actual OCSP staple, failing
+  with `certificate_unknown` when a required feature is missing.
+- **The non-impersonating engine and sockets build defer-capable protocol objects.** Upstream's
+  SSLEngine and SSLSocket now construct `ProvTlsClientProtocol`/`ProvTlsServerProtocol` (with
+  `contextData.getEnableDelegatedTasks(...)`) instead of the bare `TlsClientProtocol`/
+  `TlsServerProtocol`, and `TlsClientProtocol` gained a deferred-ClientHello path
+  (`shouldDeferClientHello`, `dispatchDeferredHandshake`), off by default. The fork's base
+  `ProvSSLEngine.newTlsClientProtocol()` follows suit; the impersonate path still returns its own
+  `ImpersonateTlsClientProtocol` and is unchanged.
 
-Two leftovers were dropped in the same upgrade. `tls/crypto/impl/bc/BcVerifyingStreamSigner` and
-`tls/crypto/impl/jcajce/JcaVerifyingStreamSigner` were deleted upstream in r1rv80 and nothing here
-referred to them. And `TlsHybridAgreement` sat in `org.bouncycastle.tls`, where it has never been
-upstream; it is back in `org.bouncycastle.tls.crypto`, with `TlsUtils` importing it from there. The
-import blocks of the changed files were also put back in upstream's order, so they stop
-conflicting on every re-sync.
+New files taken verbatim. DTLS 1.3: `tls/DTLS13FinalFlight`, `DTLS13FlightTracker`,
+`DTLS13PostHandshake`, `DTLS13UnifiedHeader`, `DTLSAck`, `DTLSAckListener`, `DTLSRecordNumber`,
+`tls/crypto/TlsDTLS13Cipher`, and the record-number-mask set `tls/crypto/impl/TlsRecordNumberMask`,
+`tls/crypto/impl/bc/BcTlsAESRecordNumberMask`, `BcTlsChaCha20RecordNumberMask`,
+`tls/crypto/impl/jcajce/JceAESRecordNumberMask`, `JceChaCha20RecordNumberMask`. JSSE interfaces:
+`jsse/BCSSLContext`, `BCSSLServerSocket`, `BCSSLSessionContext`, `jsse/util/ContextUtil`.
+
+`TlsUtils.hasExtension` is new (upstream's takes a `Hashtable`; here a `Map<Integer, byte[]>`), and
+`ExtensionType` gained a comment warning that a new "recognized" type must also be registered with
+`isPermittedExtensionType13`. No file a deviation depends on was renamed or deleted, and nothing was
+dropped this round. r1rv87's TLS code still compiles against `bcutil` 1.86, but the baseline moves to
+1.87 anyway (see above).
 
 ## Re-syncing with upstream
 
@@ -170,15 +186,15 @@ tag itself:
 ```sh
 git clone --filter=blob:none --no-checkout https://github.com/bcgit/bc-java.git
 cd bc-java
-for t in r1rv86 <new tag>; do mkdir -p ../$t && git archive $t tls/src/main | tar -x -C ../$t; done
+for t in r1rv87 <new tag>; do mkdir -p ../$t && git archive $t tls/src/main | tar -x -C ../$t; done
 ```
 
 For each file of `<new tag>`'s `src/main/java`, plus the `jdk1.5` files listed above:
 
 - unchanged between the two tags: nothing to do;
-- changed, and identical here to `r1rv86`: copy the new one;
-- changed, and deviating here: three-way merge, with `r1rv86` as the base -
-  `git merge-file <here> <r1rv86> <new tag>`;
+- changed, and identical here to `r1rv87`: copy the new one;
+- changed, and deviating here: three-way merge, with `r1rv87` as the base -
+  `git merge-file <here> <r1rv87> <new tag>`;
 - new: copy it in.
 
 Then bump `bcutil-jdk18on` to the same release, compile, and convert whatever new upstream code
