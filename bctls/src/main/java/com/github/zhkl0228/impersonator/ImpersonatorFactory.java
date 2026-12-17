@@ -153,6 +153,83 @@ public abstract class ImpersonatorFactory implements Impersonator, ImpersonatorA
         return new Android();
     }
 
+    /**
+     * Removes every entry whose name matches {@code name} ignoring case and returns the first value
+     * found, or null. Header names are case-insensitive on the wire but the map the interceptor hands
+     * over keeps whatever case the caller wrote, so a plain {@code remove("Sec-Fetch-Mode")} would
+     * leave a caller's {@code sec-fetch-mode} behind to be sent as a second, contradictory header.
+     */
+    protected static String removeHeader(Map<String, String> headers, String name) {
+        String value = null;
+        java.util.Iterator<Map.Entry<String, String>> it = headers.entrySet().iterator();
+        while (it.hasNext()) {
+            Map.Entry<String, String> entry = it.next();
+            if (entry.getKey().equalsIgnoreCase(name)) {
+                if (value == null) {
+                    value = entry.getValue();
+                }
+                it.remove();
+            }
+        }
+        return value;
+    }
+
+    /** The caller's value for {@code name}, matched ignoring case, or null if they set none. */
+    protected static String headerValue(Map<String, String> headers, String name) {
+        for (Map.Entry<String, String> entry : headers.entrySet()) {
+            if (entry.getKey().equalsIgnoreCase(name)) {
+                return entry.getValue();
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Puts {@code name} at the profile's position in the order, keeping the caller's value when they
+     * set one. Request-context headers - Accept, the Sec-Fetch family, Accept-Encoding and friends -
+     * describe this one request, and only the caller knows whether it is a navigation, an XHR or an
+     * image; the profile's navigation values are defaults for when they said nothing, not a verdict
+     * over what they said. Moving the entry rather than leaving it where the caller put it keeps the
+     * browser's wire order, which is part of the fingerprint.
+     */
+    protected static void putDefault(Map<String, String> headers, String name, String defaultValue) {
+        String callerValue = removeHeader(headers, name);
+        headers.put(name, callerValue != null ? callerValue : defaultValue);
+    }
+
+    /**
+     * Like {@link #putDefault} for the headers only a navigation carries - Sec-Fetch-User and
+     * Upgrade-Insecure-Requests. A caller who set one is respected either way; a caller who set
+     * neither gets the default only on a navigation, because adding Sec-Fetch-User to a fetch the
+     * caller already described as cors is a combination no browser sends.
+     */
+    protected static void putNavigationDefault(Map<String, String> headers, String name,
+                                               String defaultValue, boolean navigation) {
+        String callerValue = removeHeader(headers, name);
+        if (callerValue != null) {
+            headers.put(name, callerValue);
+        } else if (navigation) {
+            headers.put(name, defaultValue);
+        }
+    }
+
+    /**
+     * Puts {@code name} at the profile's position with the profile's value, discarding the caller's.
+     * For identity headers - User-Agent and the client hints - which have to agree with the TLS and
+     * HTTP/2 fingerprint this profile sends; a caller who wants a different user agent asks for one
+     * when the client is built, where it is seeded into the map before this runs.
+     */
+    protected static void putForced(Map<String, String> headers, String name, String value) {
+        removeHeader(headers, name);
+        headers.put(name, value);
+    }
+
+    /** Whether this request is a navigation: the caller said so, or said nothing at all. */
+    protected static boolean isNavigation(Map<String, String> headers) {
+        String mode = headerValue(headers, "Sec-Fetch-Mode");
+        return mode == null || "navigate".equalsIgnoreCase(mode.trim());
+    }
+
     @Override
     public SSLContext newSSLContext(KeyManager[] km, TrustManager[] tm) {
         try {

@@ -53,17 +53,17 @@ class MacSafari extends ImpersonatorFactory {
          * where the interceptor placed it. Unlike Chrome and Firefox it sends neither
          * Sec-Fetch-User nor Upgrade-Insecure-Requests.
          */
-        String userAgent = headers.remove("User-Agent");
-        headers.put("Sec-Fetch-Dest", "document");
+        String userAgent = removeHeader(headers, "User-Agent");
+        putDefault(headers, "Sec-Fetch-Dest", "document");
         if (userAgent != null) {
             headers.put("User-Agent", userAgent);
         }
-        headers.put("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8");
-        headers.put("Sec-Fetch-Site", "none");
-        headers.put("Sec-Fetch-Mode", "navigate");
-        headers.put("Accept-Language", String.format("%s,%s;q=0.5", locale.toString().replace('_', '-'), locale.getLanguage()));
-        headers.put("Priority", "u=0, i");
-        headers.put("Accept-Encoding", "gzip, deflate, br, zstd");
+        putDefault(headers, "Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8");
+        putDefault(headers, "Sec-Fetch-Site", "none");
+        putDefault(headers, "Sec-Fetch-Mode", "navigate");
+        putDefault(headers, "Accept-Language", String.format("%s,%s;q=0.5", locale.toString().replace('_', '-'), locale.getLanguage()));
+        putDefault(headers, "Priority", "u=0, i");
+        putDefault(headers, "Accept-Encoding", "gzip, deflate, br, zstd");
     }
 
     @Override

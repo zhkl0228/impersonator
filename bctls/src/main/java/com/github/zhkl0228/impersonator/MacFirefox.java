@@ -26,16 +26,17 @@ class MacFirefox extends ImpersonatorFactory {
     public void fillRequestHeaders(Map<String, String> headers) {
         Locale locale = Locale.getDefault();
         // Insertion order is the order they go on the wire, so it follows Firefox's own.
-        headers.put("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8");
-        headers.put("Accept-Language", String.format("%s,%s;q=0.5", locale.toString().replace('_', '-'), locale.getLanguage()));
-        headers.put("Accept-Encoding", "gzip, deflate, br, zstd");
-        headers.put("Upgrade-Insecure-Requests", "1");
-        headers.put("Sec-Fetch-Dest", "document");
-        headers.put("Sec-Fetch-Mode", "navigate");
-        headers.put("Sec-Fetch-Site", "none");
-        headers.put("Sec-Fetch-User", "?1");
-        headers.put("Priority", "u=0, i");
-        headers.put("TE", "trailers");
+        boolean navigation = isNavigation(headers);
+        putDefault(headers, "Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8");
+        putDefault(headers, "Accept-Language", String.format("%s,%s;q=0.5", locale.toString().replace('_', '-'), locale.getLanguage()));
+        putDefault(headers, "Accept-Encoding", "gzip, deflate, br, zstd");
+        putNavigationDefault(headers, "Upgrade-Insecure-Requests", "1", navigation);
+        putDefault(headers, "Sec-Fetch-Dest", "document");
+        putDefault(headers, "Sec-Fetch-Mode", "navigate");
+        putDefault(headers, "Sec-Fetch-Site", "none");
+        putNavigationDefault(headers, "Sec-Fetch-User", "?1", navigation);
+        putDefault(headers, "Priority", "u=0, i");
+        putDefault(headers, "TE", "trailers");
     }
 
     @Override

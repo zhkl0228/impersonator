@@ -74,23 +74,24 @@ abstract class Chrome extends ImpersonatorFactory {
          * the user agent only after Upgrade-Insecure-Requests, so it has to be taken out and put
          * back rather than left where the interceptor placed it.
          */
-        String userAgent = headers.remove("User-Agent");
-        headers.put("Sec-Ch-Ua", BRANDS);
-        headers.put("Sec-Ch-Ua-Mobile", mobile ? "?1" : "?0");
-        headers.put("Sec-Ch-Ua-Platform", "\"" + platform + "\"");
-        headers.put("Upgrade-Insecure-Requests", "1");
+        boolean navigation = isNavigation(headers);
+        String userAgent = removeHeader(headers, "User-Agent");
+        putForced(headers, "Sec-Ch-Ua", BRANDS);
+        putForced(headers, "Sec-Ch-Ua-Mobile", mobile ? "?1" : "?0");
+        putForced(headers, "Sec-Ch-Ua-Platform", "\"" + platform + "\"");
+        putNavigationDefault(headers, "Upgrade-Insecure-Requests", "1", navigation);
         if (userAgent != null) {
             headers.put("User-Agent", userAgent);
         }
-        headers.put("Accept", ACCEPT);
+        putDefault(headers, "Accept", ACCEPT);
         // services/network/sec_header_helpers.cc sets these as Site, Mode, User, Dest.
-        headers.put("Sec-Fetch-Site", "none");
-        headers.put("Sec-Fetch-Mode", "navigate");
-        headers.put("Sec-Fetch-User", "?1");
-        headers.put("Sec-Fetch-Dest", "document");
-        headers.put("Accept-Encoding", "gzip, deflate, br, zstd");
-        headers.put("Accept-Language", String.format("%s,%s;q=0.5", locale.toString().replace('_', '-'), locale.getLanguage()));
-        headers.put("Priority", "u=0, i");
+        putDefault(headers, "Sec-Fetch-Site", "none");
+        putDefault(headers, "Sec-Fetch-Mode", "navigate");
+        putNavigationDefault(headers, "Sec-Fetch-User", "?1", navigation);
+        putDefault(headers, "Sec-Fetch-Dest", "document");
+        putDefault(headers, "Accept-Encoding", "gzip, deflate, br, zstd");
+        putDefault(headers, "Accept-Language", String.format("%s,%s;q=0.5", locale.toString().replace('_', '-'), locale.getLanguage()));
+        putDefault(headers, "Priority", "u=0, i");
     }
 
     @Override
